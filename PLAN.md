@@ -168,7 +168,7 @@ Phase 0 corrected these assumptions in the original plan:
 - [ ] Filter out non-films before matching (live shows, lectures, opera, marathons, special screenings). Drop them silently.
 - [ ] Match on English title plus year first, Hebrew TMDB search as fallback. Do not assume a recent release year. Unmatched real films go to "Could not rate".
 - [ ] Per-chain floor for "Could not check" (see Risks).
-- [ ] Optional: cache Cinema City records by movie ID and the sitemap's lastmod date, and fetch only pages whose date changed. Phase 0 found lastmod tracks record changes (111 of 113 agree, the other 2 err on the safe side), so this is safe, but saves only about a third: 78 of 117 pages changed in one week.
+- Skipped for v1 (Philip's call): cache Cinema City records by movie ID and the sitemap's lastmod date, and fetch only pages whose date changed. Phase 0 found lastmod tracks record changes (111 of 113 agree, the other 2 err on the safe side), so this is safe, but it saves only about a third and adds complexity: 78 of 117 pages changed in one week.
 - [ ] Unit tests for decide() with fixed inputs, including a week where nothing is a Go.
 
 Done when: one command prints this week's verdict.
