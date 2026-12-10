@@ -1,6 +1,6 @@
 # Phase 0 report: data-source check
 
-Checked 9 to 10 Dec 2026. Status: **chain check done; TMDB comparison and the 10-title match test are still open** (the TMDB key in the cloud environment is rejected, see the end).
+Checked 9 to 10 Dec 2026. Status: **done.** Readers work for five of six chains, TMDB "now playing" misses about half the films, and 10 of 10 test titles matched.
 
 ## Result per chain
 
@@ -38,11 +38,37 @@ So no single chain is enough. Planet + Cinema City + Lev cover the films; Hot ad
 
 Per chain, about half of what it lists today: Planet 20, Cinema City 25, Lev 12, Hot 20 films after the non-film filter. If a chain falls below its floor, the run reports that chain as broken instead of quietly skipping it.
 
-## Still open
+## TMDB "now playing" (option B) versus the chains
 
-- **TMDB "now playing" for Israel versus the chain lists:** not done.
-- **Matching 10 Hebrew titles to IMDb IDs:** script ready, not run.
+TMDB lists 45 films for Israel. After removing live shows and events, Planet, Cinema City, Lev and Rav-Chen show about 65 distinct films. **Only 31 of them are on TMDB's list.** The missing ones are not obscure:
 
-Both are blocked because TMDB rejects the saved key with "Invalid API key". The likely cause: the code sends the key as `Authorization: Bearer`, which needs TMDB's long **API Read Access Token**, not the short **API Key**. Both are on the same TMDB settings page (themoviedb.org → Settings → API).
+- Adult films: The Odyssey, Verity, The Christophers, Wicker, Primavera, Jim Queen, Double Panther, Wolfgang, Tell Me Everything, What is to Come, Matchmaking 3, Clayface.
+- Kids' films: Toy Story 5, Minions & Monsters, North, Shaun the Sheep.
 
-The IMDb datasets site (datasets.imdbws.com) is reachable.
+TMDB's list also includes films no chain shows this week (Dune 1 and 2 as catalogue items, several one-off festival screenings).
+
+**Decision: option B fails. The tool reads the chain sites (option A).** TMDB is still used for matching and genres, where it works well.
+
+## Matching 10 Hebrew titles to IMDb IDs
+
+Method: TMDB search with the Hebrew title as the chain lists it (suffixes such as "-מדובב" removed), first result released 2025 or later, then its IMDb ID from TMDB. The chain's English title was used only to check the answer.
+
+| Hebrew title | Chain's English title | TMDB match | IMDb ID |
+| --- | --- | --- | --- |
+| שבורות | The Wrong Girls | The Wrong Girls | tt35060353 |
+| לראות את הכל | You Can See Everything | You Can See Everything | tt45368240 |
+| עצום! | Behemoth | Behemoth! | tt36415529 |
+| מלך הדבורים | The Rivals of Amziah King | The Rivals of Amziah King | tt27706593 |
+| הבדחן (Israeli) | The Wedding Entertainer | The Wedding Entertainer (or the Tale of Moishe Badhan) | tt9123406 |
+| פנתר כפול (Israeli) | Double Panther | Double Panther | tt33054921 |
+| פרימוורה (Italian, Lev only) | Primavera | Primavera | tt33586629 |
+| משחקי הרעב: זריחה על האסיף | The Hunger Games: Sunrise on the Reaping | same | tt32558705 |
+| הקס: עולם מכושף-מדובב (dubbed listing) | Hexed | Hexed | tt38077943 |
+| נמר של נייר | Paper Tiger | Paper Tiger | tt34385689 |
+
+**10 of 10 matched**, including two Israeli films, a foreign art-house film and a dubbed listing. The IDs were checked by title agreement, not against IMDb itself. Ten titles is a small sample. Phase 1 should still match on title plus year and use the chain's English title as a cross-check.
+
+## Notes for Phase 1
+
+- TMDB access uses the **API Read Access Token** (sent as `Authorization: Bearer`). The short API Key does not work that way.
+- The cloud environment "cinema-picks" allows the chain sites, TMDB, the IMDb datasets and OMDb.
