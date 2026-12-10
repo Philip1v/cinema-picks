@@ -1,6 +1,6 @@
 # Phase 0 report: data-source check
 
-Checked 9 to 10 Dec 2026. Status: **done.** Readers work for five of six chains, TMDB "now playing" misses about half the films, and 10 of 10 test titles matched.
+Checked 9 to 10 Dec 2026. Status: **done and approved.** Philip's decisions for v1 (keep Rav-Chen and Hot, drop only Movieland) are in PLAN.md. Readers work for five of six chains, TMDB "now playing" misses about half the films, and 10 of 10 test titles matched.
 
 ## Result per chain
 
