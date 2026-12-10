@@ -19,7 +19,8 @@ Claude Code builds the tool, one phase per session. Philip is not a developer; h
 **Philip's part**
 
 - [x] Create a GitHub repo for the project.
-- [ ] Sign up for free TMDB and OMDb API keys.
+- [x] Sign up for a free TMDB key. The code uses the **API Read Access Token** (the long one, sent as `Authorization: Bearer`), not the short API Key.
+- [ ] Sign up for a free OMDb API key (needed in Phase 1).
 - [ ] In Phase 2, create a Telegram bot, a group with his wife, and add the bot. Claude Code walks him through it.
 - [ ] Add the keys as GitHub Actions secrets, under the names Claude Code gives.
 - [ ] In Phase 3, download his IMDb ratings export.
@@ -37,7 +38,7 @@ Every Thursday, one message answers one question: is any movie in Israeli cinema
 
 The tool is working when:
 
-- It covers every major chain, not one: Cinema City, Planet and Rav-Chen, Hot Cinema, Movieland and Lev (the final list is confirmed in Phase 0).
+- It covers every major chain, not one: Planet, Rav-Chen, Cinema City, Lev and Hot Cinema (confirmed in Phase 0). Movieland is dropped: its site blocks plain HTTP requests.
 - Every "Go" rests on two independent signals: audiences (IMDb) and critics (Metacritic or Rotten Tomatoes).
 - A new release with too few votes is held as "Wait", not judged on its early, inflated score.
 - The message lands Thursday morning, when new releases open in Israel, in a chat both Philip and his wife read.
@@ -61,7 +62,7 @@ R is the IMDb rating, v its vote count, C a neutral prior (start at 6.5) and m t
 
 | State | Rule (starting values, tuned in Phase 3) | In the message |
 | --- | --- | --- |
-| Go | Adjusted IMDb at least 7.3 and Metascore at least 65 (or Rotten Tomatoes at least 80% if no Metascore) | Listed first, with both scores and who it suits |
+| Go | Adjusted IMDb at least 7.3 and Metascore at least 65 (or Rotten Tomatoes at least 80% if no Metascore) | Listed first, with both scores, who it suits and, if only one chain shows it, where |
 | Wait | Raw IMDb at least 7.3, but fewer than 10,000 votes or no critics score yet | "Promising, too early to trust". Rechecked next week |
 | Skip | Everything else, and any film shown only in a dubbed version | Not shown |
 
@@ -73,28 +74,42 @@ A Wait movie is stored and rechecked each week. When it becomes Go, the message 
 - **Philip**: Drama, Mystery, Thriller, Crime, History. A high critics score also counts, since critics reward story and characters. Heavy films (War or History genres, or longer than 150 minutes, as a starting rule) keep their tag and get a "heavy" note, so both know what to expect. Heavy never lowers a film's state.
 - **Both**: tags from both lists. These go to the top.
 
+**Where it shows.** The tool records which chains show each film. When only one chain shows it, the message says so, naming the branch where the chain's data gives it (for example "only at Rav-Chen Dizengoff"), otherwise the chain ("only at Lev").
+
+**Could not rate.** Real films that could not be matched or rated are listed at the end. Live shows, lectures and other non-film events are filtered out before matching and never appear.
+
 Sample message (the bot writes in Hebrew, with titles as the cinemas list them):
 
 ```
 This week: 1 Go, 1 Wait
 Go   | <title> | IMDb 7.9 (42k votes) | Metascore 81 | Both
-Wait | <title> | IMDb 8.2 (3k votes)  | no critics yet | Philip
+Wait | <title> | IMDb 8.2 (3k votes)  | no critics yet | Philip | only at Lev
+Could not rate: <title>, <title>
 ```
 
 ## Data sources
 
-Ratings, IDs and genres come from free, official sources. No chain offers an official data feed, but each chain's website lists what is playing, and a script can read those pages directly. Cinema City's home page carries the titles in its HTML (checked 9 Dec 2026); Phase 0 confirms the other chains before any other code is written.
+Ratings, IDs and genres come from free, official sources. No chain offers an official data feed, but each chain's website lists what is playing, and a script can read it with plain HTTP. Phase 0 checked every chain and TMDB; the full findings are in [docs/phase0-report.md](docs/phase0-report.md).
+
+**What is playing comes from the chain sites.** TMDB "now playing" for Israel was tested in Phase 0 and listed only 31 of about 65 films actually showing, missing major titles. It is not used for listings.
+
+| Chain | Reader (plain HTTP) | Gives | Notes |
+| --- | --- | --- | --- |
+| Planet (6 cinemas) | JSON the site itself calls: `https://www.planetcinema.co.il/il/data-api-service/v1/quickbook/10100/films/until/{date}?attr=&lang=he_IL` | Hebrew title, English slug, release date, original and dubbed languages | Best source. One entry per film, dub folded in. The list includes presales, so keep only films released on or before the run date. Planet moved from yesplanet.co.il |
+| Rav-Chen (2 cinemas) | Same reader as Planet, tenant 10104: `https://www.rav-hen.co.il/rh/data-api-service/v1/quickbook/10104/films/until/{date}?attr=&lang=he_IL` | Same as Planet | Only Givatayim and Dizengoff remain. Kept because chain-only films do happen |
+| Cinema City | Sitemap `dynamic-movie_..._sitemap.xml` lists every movie page; each page's HTML carries a full record | Hebrew title, English title, original and dub language, start date, next screening, genres, runtime | The home page and "now playing" page render only 15 titles; the rest load by script. About 117 pages of ~1.3 MB a week. Showing now = start date on or before the run date and a next screening present |
+| Lev | `https://www.lev.co.il/movie/`, the "now" tab | Hebrew title, English title | Art-house films found at no other chain |
+| Hot Cinema | `https://www.hotcinema.co.il/ShowingNow` | Hebrew title, English slug in the link | About half the entries are stand-up, lectures and kids' plays |
+| Movieland | None | Nothing | Dropped: every page returns a Cloudflare browser check |
+
+Dubbed versions are marked differently per chain: "-מדובב" at Cinema City and Lev, "מדובב לעברית" at Hot, and a `languages.dubbed` field at Planet and Rav-Chen. Russian, French and Arabic dubs also appear as separate entries. All are merged with the original before matching.
 
 | Need | Source | Cost and limits | Notes |
 | --- | --- | --- | --- |
-| What is playing in Israel, option A | Each chain's own site: [Cinema City](https://www.cinema-city.co.il), Planet, Rav-Chen, Hot Cinema, Movieland, Lev | Free | Most complete. Plain HTTP requests, no browser; where a page fills its list by script, use the JSON request behind it. One small reader per chain to maintain |
-| What is playing in Israel, option B | [TMDB](https://developer.themoviedb.org/docs/faq) "now playing" with region IL | Free for non-commercial use, with TMDB credited | One call, no scraping. Israeli dates on TMDB are community-entered, so films can be missing |
-| Hebrew title to IMDb ID | TMDB search in Hebrew, then the movie's external IDs | Free, as above | Solves the hardest matching problem; TMDB carries Hebrew titles |
+| Title to IMDb ID | TMDB: search by the chain's English title plus year first, Hebrew title search as fallback; then the movie's external IDs | Free for non-commercial use, with TMDB [credited](https://developer.themoviedb.org/docs/faq) | Phase 0: 10 of 10 Hebrew test titles matched. Never assume a recent release year: older films and re-releases still run |
 | IMDb rating and vote count | [IMDb non-commercial datasets](https://developer.imdb.com/non-commercial-datasets), file title.ratings | Free for personal, non-commercial use; refreshed daily | The sanctioned route. Never scrape imdb.com |
 | Metascore and Rotten Tomatoes | [OMDb API](https://www.omdbapi.com), looked up by IMDb ID | Free key, 1,000 requests a day; data licensed CC BY-NC 4.0 | A week needs a few dozen calls |
 | Genres for the "who it suits" tag | TMDB movie details | Free, as above | Already fetched during matching |
-
-The plan starts with option B plus one chain (Cinema City) and compares the two lists. If B misses films, the tool moves to option A, one chain at a time. TMDB's own forum has a user reporting [dozens of current films missing](https://www.themoviedb.org/talk/5a7ce6cb9251414b0f01a151) from "now playing" in the US, so B is not trusted untested.
 
 ## Architecture
 
@@ -103,14 +118,14 @@ One scheduled job does all the work. There is no server, database or website to 
 ```
 Schedule: Thursday 06:00, Israel time
   -> Weekly job (Python in Docker, run by GitHub Actions)
-     1. Collect  <- cinema listings (TMDB now playing IL, or the chain sites)
-     2. Match    <- TMDB: search by Hebrew title, returns IMDb ID and genres
+     1. Collect  <- chain sites (Planet, Rav-Chen, Cinema City, Lev, Hot); merge dubs, drop non-films
+     2. Match    <- TMDB: English title + year, Hebrew search as fallback; returns IMDb ID and genres
      3. Enrich   <- IMDb datasets (rating, votes) + OMDb (Metascore, Rotten Tomatoes)
      4. Decide   <-> state.json in the repo (the Wait list from past weeks)
      5. Notify   -> Telegram group (Philip and his wife) + heartbeat ping
 ```
 
-Steps 1 to 3 can switch sources (option A or B) without touching step 4, where the Go, Wait or Skip rule lives.
+Each chain has its own small reader in step 1, so a broken or new chain changes nothing in step 4, where the Go, Wait or Skip rule lives.
 
 - **Runtime.** A GitHub Actions scheduled workflow. Standard runners are [free in public repositories](https://docs.github.com/en/actions/reference/usage-limits-billing-and-administration). Cron runs in UTC, so 04:00 UTC lands at 06:00 in Israeli winter and 07:00 in summer.
 - **Code.** Python 3, packaged as a Docker image, so it runs the same on a laptop and in CI.
@@ -123,19 +138,37 @@ Steps 1 to 3 can switch sources (option A or B) without touching step 4, where t
 
 Five phases, and each ends with something that works. Phases 0 to 2 are the useful tool; 3 and 4 make it trustworthy and portfolio-grade.
 
-**Phase 0 · Data-source check** (one session)
+**Phase 0 · Data-source check** (one session) · **Done, 10 Dec 2026**
 
-- [ ] Fetch each chain's "now showing" page with a plain HTTP request and check that the titles are in the response. Cinema City's home page already carries them in its HTML (checked 9 Dec 2026). Dubbed versions appear as separate entries, marked "-מדובב", and must be merged with the original. The message always names the original-language version, and a film shown only dubbed is skipped.
-- [ ] Cover the other chains: Planet and Rav-Chen (same owner, Israel Theatres), Hot Cinema, Movieland and Lev. Where a page fills its list by script, use the JSON request behind it.
-- [ ] Call TMDB "now playing" with region IL and compare it with the chain lists.
-- [ ] Match 10 Hebrew titles to IMDb IDs through TMDB. Count the misses.
+- [x] Fetch each chain's "now showing" list with a plain HTTP request and check that the titles are in the response.
+- [x] Cover the other chains: Planet, Rav-Chen, Hot Cinema, Movieland and Lev.
+- [x] Call TMDB "now playing" with region IL and compare it with the chain lists.
+- [x] Match 10 Hebrew titles to IMDb IDs through TMDB. Count the misses.
 
 Done when: a short report says which source works for each chain, and at least 9 of 10 titles match.
+
+Result: [docs/phase0-report.md](docs/phase0-report.md). Five of six chains readable (Movieland blocked); TMDB "now playing" misses about half the films, so listings come from the chains; 10 of 10 titles matched.
+
+Phase 0 corrected these assumptions in the original plan:
+
+- Cinema City's home page does not carry the full list; only a 15-title carousel.
+- Planet moved to planetcinema.co.il. Planet and Rav-Chen share one ticketing platform with a clean JSON list.
+- Rav-Chen is down to two cinemas.
+- Movieland cannot be read without a browser.
+- Dubbed versions are marked differently per chain, not always "-מדובב".
+- The lists contain many non-films (live shows, lectures, opera, marathons, special screenings).
+- Almost every chain gives an English title, which makes matching easier than a Hebrew-only search.
 
 **Phase 1 · Working script on the laptop**
 
 - [ ] Python project, keys in a .env file that git ignores.
 - [ ] collect, match, enrich and decide as separate modules; print the verdict to the terminal.
+- [ ] One reader per chain: Planet and Rav-Chen (one shared reader), Cinema City, Lev, Hot Cinema. Each returns Hebrew title, English title where given, year, dub flags, and branch where the data gives it.
+- [ ] Merge dubbed entries with the original; mark a film shown only dubbed. Record which chains (and branches) show each film.
+- [ ] Filter out non-films before matching (live shows, lectures, opera, marathons, special screenings). Drop them silently.
+- [ ] Match on English title plus year first, Hebrew TMDB search as fallback. Do not assume a recent release year. Unmatched real films go to "Could not rate".
+- [ ] Per-chain floor for "Could not check" (see Risks).
+- [ ] Optional: cache Cinema City records by movie ID and the sitemap's lastmod date, and fetch only pages whose date changed. Phase 0 found lastmod tracks record changes (111 of 113 agree, the other 2 err on the safe side), so this is safe, but saves only about a third: 78 of 117 pages changed in one week.
 - [ ] Unit tests for decide() with fixed inputs, including a week where nothing is a Go.
 
 Done when: one command prints this week's verdict.
@@ -170,8 +203,10 @@ The biggest risk is a silent false "nothing worth it": a broken scraper returns 
 
 | Risk | What goes wrong | Guard |
 | --- | --- | --- |
-| Listing source breaks | A chain changes its site; few or no films collected | If fewer titles than a floor (set in Phase 0) are collected, send "Could not check this week" instead of a verdict |
-| Wrong or missing match | Remakes and shared titles pick the wrong IMDb entry; some films have none | Match on title plus release year. List unmatched titles at the end: "Could not rate: ..." |
+| Listing source breaks | A chain changes its site; few or no films collected | Per-chain floor, set in Phase 0 at about half of today's count after removing non-films: Planet 20, Cinema City 25, Lev 12, Hot 20; Rav-Chen has no floor (only 14 films, all shared). A chain below its floor is reported by name. If the total falls below 40 films, send "Could not check this week" instead of a verdict |
+| Wrong or missing match | Remakes and shared titles pick the wrong IMDb entry; some films have none | Match on the chain's English title plus release year, Hebrew search as fallback. List unmatched real films at the end: "Could not rate: ..." |
+| Non-film entries | Stand-up, lectures and opera in the lists swamp "Could not rate" | Filter by keywords and missing English title before matching; drop silently |
+| Movieland not covered | A film shown only at Movieland is missed | Accepted for v1. Its programme is mainstream, but this was not verified |
 | Israeli films | Few IMDb votes and rarely a Metascore, so they sit in Wait | Accept for v1. Revisit if a local film they want keeps getting stuck |
 | Schedule switched off | GitHub [disables scheduled workflows](https://docs.github.com/en/enterprise-server@3.13/actions/how-tos/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow) in a public repo after 60 days with no repo activity | Check in Phase 2 whether the weekly state.json commit keeps it alive; if not, add a keep-alive. The heartbeat monitor catches it either way |
 | Late runs | Scheduled runs can be delayed under heavy load on GitHub | Schedule early (04:00 UTC); the message only needs to land by morning |
