@@ -210,3 +210,18 @@ def test_last_years_film_is_still_new():
 def test_dubbed_only_re_release_is_not_listed():
     week = decide([film(7.9, 800_000, meta=84, dubbed=True, year=2001)], RUN)
     assert week.back == [] and len(week.skip) == 1
+
+
+def test_only_re_releases_that_pass_the_go_bar_are_listed():
+    week = decide(
+        [
+            film(8.0, 1_000_000, meta=74, imdb_id="tt1", year=2021),  # passes the Go bar
+            film(7.0, 500_000, meta=70, imdb_id="tt2", year=2010),  # IMDb too low
+            film(8.0, 500_000, meta=55, imdb_id="tt3", year=2010),  # critics too low
+            film(8.0, 500_000, imdb_id="tt4", year=2010),  # no critics score
+        ],
+        RUN,
+    )
+    assert [v.film.imdb_id for v in week.back] == ["tt1"]
+    assert sorted(v.film.imdb_id for v in week.skip) == ["tt2", "tt3", "tt4"]
+    assert week.go == [] and week.wait == []

@@ -46,7 +46,7 @@ class Week:
     wait: list[Verdict] = field(default_factory=list)
     skip: list[Verdict] = field(default_factory=list)
     could_not_rate: list[Film] = field(default_factory=list)
-    back: list[Verdict] = field(default_factory=list)  # re-releases, shown on their own line
+    back: list[Verdict] = field(default_factory=list)  # re-releases that pass the Go bar
 
 
 def adjusted_rating(rating: float, votes: int, rules: Rules = RULES) -> float:
@@ -141,7 +141,8 @@ def decide(
     """Sort the week's films into Go, Wait, Skip, "back in cinemas" and "could not rate".
 
     previous_waits holds IMDb IDs that were Wait last week, so a new Go can say so.
-    Re-releases go to week.back, never to Go or Wait.
+    Re-releases never go to Go or Wait. Those that would pass the Go bar go to week.back;
+    the rest are skipped.
     """
     previous_waits = previous_waits or set()
     week = Week()
@@ -162,10 +163,9 @@ def decide(
             was_wait=state == GO and film.imdb_id in previous_waits,
         )
         if is_rerelease(film, run_date, rules):
-            if not film.only_dubbed:
-                week.back.append(verdict)
-            else:
-                week.skip.append(verdict)
+            # Only re-releases good enough to be a Go are worth a line (state_of already
+            # skips dubbed-only films).
+            (week.back if state == GO else week.skip).append(verdict)
             continue
         {GO: week.go, WAIT: week.wait, SKIP: week.skip}[state].append(verdict)
 

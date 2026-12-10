@@ -20,7 +20,7 @@ class Rules:
     critics_acclaim_rotten_tomatoes: int = 90
     heavy_min_runtime: int = 151  # longer than 150 minutes
     # Re-release: first released this many calendar years or more before the run date
-    # (Dune 2021, Shrek 2001). Listed apart and never a Go or Wait.
+    # (Dune 2021, Shrek 2001). Never a Go or Wait; listed apart only if it passes the Go bar.
     rerelease_min_age_years: int = 2
 
 

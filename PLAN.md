@@ -20,7 +20,7 @@ Claude Code builds the tool, one phase per session. Philip is not a developer; h
 
 - [x] Create a GitHub repo for the project.
 - [x] Sign up for a free TMDB key. The code uses the **API Read Access Token** (the long one, sent as `Authorization: Bearer`), not the short API Key.
-- [ ] Sign up for a free OMDb API key (needed to finish Phase 1).
+- [x] Sign up for a free OMDb API key (needed to finish Phase 1).
 - [ ] In Phase 2, create a Telegram bot, a group with his wife, and add the bot. Claude Code walks him through it.
 - [ ] Add the keys as GitHub Actions secrets, under the names Claude Code gives.
 - [ ] In Phase 3, download his IMDb ratings export.
@@ -76,7 +76,7 @@ A Wait movie is stored and rechecked each week. When it becomes Go, the message 
 
 **Where it shows.** The tool records which chains show each film. When only one chain shows it, the message says so, naming the branch where the chain's data gives it (for example "only at Rav-Chen Dizengoff"), otherwise the chain ("only at Lev").
 
-**Back in cinemas.** Re-releases of older films (released two or more years before) are never Go or Wait. They get one "Back in cinemas" line with their year, in the week they first appear.
+**Back in cinemas.** Re-releases of older films (released two or more years before) are never Go or Wait. Only those that would pass the Go bar (adjusted IMDb and critics) get a "Back in cinemas" line with their year, in the week they first appear; the rest are skipped.
 
 **Could not rate.** Real films that could not be matched or rated are listed at the end. Live shows, lectures and other non-film events are filtered out before matching and never appear.
 
@@ -172,11 +172,11 @@ Phase 0 corrected these assumptions in the original plan:
 - [x] Per-chain floor for "Could not check" (see Risks).
 - Skipped for v1 (Philip's call): cache Cinema City records by movie ID and the sitemap's lastmod date, and fetch only pages whose date changed. Phase 0 found lastmod tracks record changes (111 of 113 agree, the other 2 err on the safe side), so this is safe, but it saves only about a third and adds complexity: 78 of 117 pages changed in one week.
 - [x] Unit tests for decide() with fixed inputs, including a week where nothing is a Go.
-- [ ] Run once with the OMDb key, so Go verdicts appear (blocked on Philip's key).
+- [x] Run once with the OMDb key, so Go verdicts appear.
 
 Done when: one command prints this week's verdict.
 
-Result: `python -m cinema_picks` prints the verdict in about a minute. On 10 Dec it found 69 distinct films across the five chains (Planet 47, Cinema City 41, Lev 22, Hot 46, Rav-Chen 14), matched 65 to IMDb and rated 64. Without the OMDb key there are no critics scores, so the run correctly holds every promising film as Wait. 42 unit tests pass.
+Result: `python -m cinema_picks` prints the verdict in about a minute. On 10 Dec it found 69 distinct films across the five chains (Planet 47, Cinema City 41, Lev 22, Hot 46, Rav-Chen 14), matched 65 to IMDb and rated 64. Final run with the OMDb key (10 Dec): 6 Go, 4 Wait, 2 back in cinemas (Dune and Dune: Part Two), 2 could not rate. 47 unit tests pass.
 
 Phase 1 found and settled these points:
 
@@ -186,8 +186,9 @@ Phase 1 found and settled these points:
 - **Hot's live shows.** Hot items with a Hebrew-only link are kept only if another chain lists the same film. A Hot-only item with no IMDb rating is dropped silently, not listed under "Could not rate"; these were kids' plays and shows the keyword filter missed.
 - **Matching.** Planet gives the production year, which keeps re-releases right (Dune 2021, Shrek 2001). Without a year, the TMDB release date is compared with the Israeli opening date; this fixed two wrong picks (The Beast, Where To). The Hebrew title search runs every time as a cross-check.
 - **Go is checked before Wait** (Philip agreed). A film whose adjusted rating and critics both pass is a Go even under 10,000 votes (for example 8.5 on 8,000 votes adjusts to 7.7). This follows the shrink's intent; the vote count is already inside the adjusted rating.
-- **Re-releases** (Philip's call). A film first released two or more calendar years before the run date (Dune 2021, Dune: Part Two 2024, Shrek 2001) is never a Go or a Wait, so "Nothing worth it this week" refers to new films only. It goes on a separate "Back in cinemas" line with its year and IMDb rating. A re-release shown only dubbed is skipped like any dubbed-only film (Shrek this week). Until Phase 2 adds state.json, the line repeats every week.
+- **Re-releases** (Philip's call). A film first released two or more calendar years before the run date (Dune 2021, Dune: Part Two 2024, Shrek 2001) is never a Go or a Wait, so "Nothing worth it this week" refers to new films only. It goes on a separate "Back in cinemas" line with its year and IMDb rating, but only if it would pass the Go bar (adjusted IMDb and critics); otherwise it is skipped. A re-release shown only dubbed is skipped like any dubbed-only film (Shrek this week). Until Phase 2 adds state.json, the line repeats every week.
 - **OMDb key.** OMDb reads its key only from the web address (`apikey=`); a header or a form body is ignored (checked 10 Dec). The secure form Claude Code can open saves only header keys, so the key goes in an environment variable named `OMDB_API_KEY`: in .env on the laptop, in the cloud environment's variables, and as a GitHub Actions secret in Phase 2. If the environment's network secret ever adds `apikey` to the address itself, the code notices and works with no variable.
+- **Label for his wife.** Still the generic "לבת הזוג". It is one line in `cinema_picks/report.py` (`TAG_LABELS_HE`), to change when Philip gives a name.
 - **Speed.** Cinema City's ~120 pages take about 10 seconds with three parallel requests, far less than the 2 minutes Phase 0 estimated.
 
 
