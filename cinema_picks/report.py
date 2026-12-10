@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .collect import Collection
-from .decide import BOTH, PHILIP, WIFE, Verdict, Week
+from .decide import BOTH, PHILIP, WIFE, Verdict, Week, release_year
 
 CHAIN_NAMES_HE = {
     "Planet": "פלאנט",
@@ -50,6 +50,12 @@ def line(v: Verdict, label: str) -> str:
     return " | ".join(parts)
 
 
+def back_item(v: Verdict) -> str:
+    """A re-release: title, its year and IMDb rating. Never a Go, so no verdict word."""
+    f = v.film
+    return f"{f.title} ({release_year(f)}, IMDb {f.imdb_rating:.1f})"
+
+
 def message(week: Week, collection: Collection) -> str:
     """The text the group gets."""
     broken = [CHAIN_NAMES_HE.get(c, c) for c in collection.below_floor]
@@ -68,6 +74,8 @@ def message(week: Week, collection: Collection) -> str:
     lines.append(f"השבוע: {len(week.go)} ללכת, {len(week.wait)} לחכות")
     lines += [line(v, "ללכת") for v in week.go]
     lines += [line(v, "לחכות") for v in week.wait]
+    if week.back:
+        lines.append("חוזרים לקולנוע: " + ", ".join(back_item(v) for v in week.back))
     if week.could_not_rate:
         lines.append("לא הצלחנו לדרג: " + ", ".join(f.title for f in week.could_not_rate))
     if broken:
@@ -86,7 +94,7 @@ def run_report(collection: Collection, week: Week, warnings: list[str]) -> str:
         f"Distinct films: {len(films)}; matched to IMDb: {matched}; with an IMDb rating: {rated}",
         (
             f"Go {len(week.go)}, Wait {len(week.wait)}, Skip {len(week.skip)}, "
-            f"could not rate {len(week.could_not_rate)}"
+            f"back in cinemas {len(week.back)}, could not rate {len(week.could_not_rate)}"
         ),
     ]
     for chain, err in collection.errors.items():
@@ -100,7 +108,8 @@ def run_report(collection: Collection, week: Week, warnings: list[str]) -> str:
 def details(week: Week) -> str:
     """Every rated film with its numbers, for checking the rule by eye."""
     rows = []
-    for state, verdicts in (("Go", week.go), ("Wait", week.wait), ("Skip", week.skip)):
+    groups = (("Go", week.go), ("Wait", week.wait), ("Back", week.back), ("Skip", week.skip))
+    for state, verdicts in groups:
         for v in sorted(verdicts, key=lambda v: -(v.film.imdb_rating or 0)):
             f = v.film
             adj = f"{v.adjusted:.2f}" if v.adjusted is not None else "-"

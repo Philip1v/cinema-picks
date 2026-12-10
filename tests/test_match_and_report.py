@@ -9,6 +9,8 @@ from cinema_picks.enrich import parse_omdb
 from cinema_picks.match import Candidate, score
 from cinema_picks.models import Film, Listing
 
+RUN = date(2026, 12, 10)
+
 
 def cand(id, released, en=1.0, he=0.0, found=("en",), votes=0):
     return Candidate({"id": id, "release_date": released, "vote_count": votes}, en, he, set(found))
@@ -40,11 +42,11 @@ def test_parse_omdb():
     assert parse_omdb({"Metascore": "N/A", "Ratings": []}) == (None, None)
 
 
-def rated(title, rating, votes, meta=None, genres=("Drama",)):
+def rated(title, rating, votes, meta=None, genres=("Drama",), year=2026):
     return Film(
         listings=[Listing(chain="Planet", hebrew_title=title, raw_title=title),
                   Listing(chain="Lev", hebrew_title=title, raw_title=title)],
-        tmdb_id=1, imdb_id=f"tt{abs(hash(title))}", genres=list(genres), runtime=100,
+        tmdb_id=1, imdb_id=f"tt{abs(hash(title))}", tmdb_year=year, genres=list(genres), runtime=100,
         imdb_rating=rating, imdb_votes=votes, metascore=meta,
     )
 
@@ -55,7 +57,7 @@ def collection(films):
 
 def test_message_with_a_go():
     films = [rated("טוב", 7.9, 42_000, meta=81, genres=["Drama", "Comedy"]), rated("מבטיח", 8.2, 3_000)]
-    text = report.message(decide(films), collection(films))
+    text = report.message(decide(films, RUN), collection(films))
     lines = text.splitlines()
     assert lines[0] == "השבוע: 1 ללכת, 1 לחכות"
     assert lines[1] == "ללכת | טוב | IMDb 7.9 (42k הצבעות) | Metascore 81 | לשניכם"
@@ -64,13 +66,21 @@ def test_message_with_a_go():
 
 def test_message_when_nothing_is_worth_it():
     films = [rated("חלש", 5.5, 20_000, meta=40)]
-    text = report.message(decide(films), collection(films))
+    text = report.message(decide(films, RUN), collection(films))
     assert text.splitlines()[0] == "אין השבוע סרט ששווה ללכת אליו."
+
+
+def test_re_releases_do_not_break_nothing_worth_it():
+    films = [rated("חלש", 5.5, 20_000, meta=40), rated("חולית", 8.0, 1_000_000, meta=74, year=2021)]
+    lines = report.message(decide(films, RUN), collection(films)).splitlines()
+    assert lines[0] == "אין השבוע סרט ששווה ללכת אליו."
+    assert lines[1] == "השבוע: 0 ללכת, 0 לחכות"
+    assert lines[2] == "חוזרים לקולנוע: חולית (2021, IMDb 8.0)"
 
 
 def test_message_when_the_check_could_not_run():
     c = Collection(films=[], chain_counts={}, below_floor=["Cinema City"], total_below_floor=True)
-    text = report.message(decide([]), c)
+    text = report.message(decide([], RUN), c)
     assert text.startswith("לא הצלחנו לבדוק השבוע.")
     assert "סינמה סיטי" in text
 

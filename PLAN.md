@@ -76,6 +76,8 @@ A Wait movie is stored and rechecked each week. When it becomes Go, the message 
 
 **Where it shows.** The tool records which chains show each film. When only one chain shows it, the message says so, naming the branch where the chain's data gives it (for example "only at Rav-Chen Dizengoff"), otherwise the chain ("only at Lev").
 
+**Back in cinemas.** Re-releases of older films (released two or more years before) are never Go or Wait. They get one "Back in cinemas" line with their year, in the week they first appear.
+
 **Could not rate.** Real films that could not be matched or rated are listed at the end. Live shows, lectures and other non-film events are filtered out before matching and never appear.
 
 Sample message (the bot writes in Hebrew, with titles as the cinemas list them):
@@ -183,20 +185,19 @@ Phase 1 found and settled these points:
 - **Presales.** Lev and Hot list presales under "now" (Avengers: Doomsday, a week before opening). When another chain dates the film to open within 14 days, the film is dropped as a presale. A chain that opens a film later than the others does not count as showing it.
 - **Hot's live shows.** Hot items with a Hebrew-only link are kept only if another chain lists the same film. A Hot-only item with no IMDb rating is dropped silently, not listed under "Could not rate"; these were kids' plays and shows the keyword filter missed.
 - **Matching.** Planet gives the production year, which keeps re-releases right (Dune 2021, Shrek 2001). Without a year, the TMDB release date is compared with the Israeli opening date; this fixed two wrong picks (The Beast, Where To). The Hebrew title search runs every time as a cross-check.
-- **Go is checked before Wait.** A film whose adjusted rating and critics both pass is a Go even under 10,000 votes (for example 8.5 on 8,000 votes adjusts to 7.7). This follows the shrink's intent; the vote count is already inside the adjusted rating.
-- **OMDb key.** OMDb takes its key in the web address, not in a header, so it cannot be a network secret like the TMDB token. It goes in an environment variable named `OMDB_API_KEY`: in .env on the laptop, in the cloud environment's variables, and as a GitHub Actions secret in Phase 2.
+- **Go is checked before Wait** (Philip agreed). A film whose adjusted rating and critics both pass is a Go even under 10,000 votes (for example 8.5 on 8,000 votes adjusts to 7.7). This follows the shrink's intent; the vote count is already inside the adjusted rating.
+- **Re-releases** (Philip's call). A film first released two or more calendar years before the run date (Dune 2021, Dune: Part Two 2024, Shrek 2001) is never a Go or a Wait, so "Nothing worth it this week" refers to new films only. It goes on a separate "Back in cinemas" line with its year and IMDb rating. A re-release shown only dubbed is skipped like any dubbed-only film (Shrek this week). Until Phase 2 adds state.json, the line repeats every week.
+- **OMDb key.** OMDb reads its key only from the web address (`apikey=`); a header or a form body is ignored (checked 10 Dec). The secure form Claude Code can open saves only header keys, so the key goes in an environment variable named `OMDB_API_KEY`: in .env on the laptop, in the cloud environment's variables, and as a GitHub Actions secret in Phase 2. If the environment's network secret ever adds `apikey` to the address itself, the code notices and works with no variable.
 - **Speed.** Cinema City's ~120 pages take about 10 seconds with three parallel requests, far less than the 2 minutes Phase 0 estimated.
 
-Open questions for Philip:
-
-- Re-releases of old films (Dune Part One and Two, Shrek) are in this week's list, and with critics scores Dune will be a Go. Keep them, or drop films older than a few years?
-- What name should the message use for his wife's tag? It now says "בת הזוג".
 
 **Phase 2 · Runs by itself**
 
 - [ ] Telegram bot, and a group with Philip and his wife.
 - [ ] Dockerfile; GitHub Actions workflow with the Thursday schedule plus a manual run button; keys as secrets.
 - [ ] state.json committed back after each run, so Wait movies carry over.
+- [ ] A Go film already shown in full in an earlier week gets one short "still showing" line instead of a full entry.
+- [ ] Each re-release appears once, on the "Back in cinemas" line in the week it first shows up, and not again.
 
 Done when: two Thursdays in a row arrive with no hands on it.
 

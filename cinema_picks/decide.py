@@ -6,6 +6,7 @@ Pure functions with no network access, so the rule can be tested with fixed inpu
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 
 from .config import RULES, Rules
 from .models import Film
@@ -45,6 +46,7 @@ class Week:
     wait: list[Verdict] = field(default_factory=list)
     skip: list[Verdict] = field(default_factory=list)
     could_not_rate: list[Film] = field(default_factory=list)
+    back: list[Verdict] = field(default_factory=list)  # re-releases, shown on their own line
 
 
 def adjusted_rating(rating: float, votes: int, rules: Rules = RULES) -> float:
@@ -107,6 +109,16 @@ def only_at(film: Film) -> str | None:
     return branches[0] if len(branches) == 1 else chains[0]
 
 
+def release_year(film: Film) -> int | None:
+    return film.tmdb_year or film.year_hint
+
+
+def is_rerelease(film: Film, run_date: date, rules: Rules = RULES) -> bool:
+    """An old film back in cinemas. It is judged apart, so "nothing worth it" means new films."""
+    year = release_year(film)
+    return year is not None and year <= run_date.year - rules.rerelease_min_age_years
+
+
 def is_rateable(film: Film) -> bool:
     return film.imdb_rating is not None and film.imdb_votes is not None
 
@@ -120,10 +132,16 @@ def presumed_non_film(film: Film) -> bool:
 _TAG_ORDER = {BOTH: 0, WIFE: 1, PHILIP: 1, None: 2}
 
 
-def decide(films: list[Film], previous_waits: set[str] | None = None, rules: Rules = RULES) -> Week:
-    """Sort the week's films into Go, Wait, Skip and "could not rate".
+def decide(
+    films: list[Film],
+    run_date: date,
+    previous_waits: set[str] | None = None,
+    rules: Rules = RULES,
+) -> Week:
+    """Sort the week's films into Go, Wait, Skip, "back in cinemas" and "could not rate".
 
     previous_waits holds IMDb IDs that were Wait last week, so a new Go can say so.
+    Re-releases go to week.back, never to Go or Wait.
     """
     previous_waits = previous_waits or set()
     week = Week()
@@ -143,6 +161,12 @@ def decide(films: list[Film], previous_waits: set[str] | None = None, rules: Rul
             only_at=only_at(film),
             was_wait=state == GO and film.imdb_id in previous_waits,
         )
+        if is_rerelease(film, run_date, rules):
+            if not film.only_dubbed:
+                week.back.append(verdict)
+            else:
+                week.skip.append(verdict)
+            continue
         {GO: week.go, WAIT: week.wait, SKIP: week.skip}[state].append(verdict)
 
     def order(v: Verdict):
@@ -150,5 +174,6 @@ def decide(films: list[Film], previous_waits: set[str] | None = None, rules: Rul
 
     week.go.sort(key=order)
     week.wait.sort(key=lambda v: (_TAG_ORDER[v.tag], -(v.film.imdb_rating or 0)))
+    week.back.sort(key=lambda v: -(v.film.imdb_rating or 0))
     week.could_not_rate.sort(key=lambda f: f.title)
     return week

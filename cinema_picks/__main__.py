@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     collection = collect(session, run_date)
     collection.films = match_all(Tmdb(session), collection.films, run_date)
     warnings = enrich(session, collection.films)
-    week = decide(collection.films)
+    week = decide(collection.films, run_date)
 
     print(report.message(week, collection))
     print("\n---", file=sys.stderr)

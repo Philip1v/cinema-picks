@@ -1,5 +1,7 @@
 """decide() with fixed inputs: no network."""
 
+from datetime import date
+
 import pytest
 
 from cinema_picks.decide import (
@@ -16,6 +18,8 @@ from cinema_picks.decide import (
 )
 from cinema_picks.models import Film, Listing
 
+RUN = date(2026, 12, 10)
+
 
 def film(
     rating=None,
@@ -29,6 +33,7 @@ def film(
     imdb_id="tt0000001",
     title="סרט",
     branches=(),
+    year=None,
 ):
     listings = [
         Listing(chain=c, hebrew_title=title, raw_title=title, has_original=not dubbed, branches=list(branches))
@@ -39,6 +44,7 @@ def film(
         tmdb_id=1 if imdb_id else None,
         imdb_id=imdb_id,
         tmdb_title=title,
+        tmdb_year=year,
         genres=list(genres),
         runtime=runtime,
         imdb_rating=rating,
@@ -136,7 +142,8 @@ def test_week_where_nothing_is_a_go():
             film(6.2, 30_000, meta=55, imdb_id="tt1"),
             film(8.1, 2_000, meta=80, imdb_id="tt2"),  # Wait
             film(7.0, 90_000, meta=70, imdb_id="tt3"),
-        ]
+        ],
+        RUN,
     )
     assert week.go == []
     assert [v.film.imdb_id for v in week.wait] == ["tt2"]
@@ -148,13 +155,14 @@ def test_both_goes_to_the_top():
         [
             film(8.5, 300_000, meta=90, genres=["Thriller"], imdb_id="tt1"),
             film(7.6, 100_000, meta=70, genres=["Comedy", "Drama"], imdb_id="tt2"),
-        ]
+        ],
+        RUN,
     )
     assert [v.film.imdb_id for v in week.go] == ["tt2", "tt1"]
 
 
 def test_last_weeks_wait_now_a_go_is_flagged():
-    week = decide([film(7.9, 42_000, meta=81, imdb_id="tt9")], previous_waits={"tt9"})
+    week = decide([film(7.9, 42_000, meta=81, imdb_id="tt9")], RUN, previous_waits={"tt9"})
     assert week.go[0].was_wait
 
 
@@ -165,7 +173,8 @@ def test_unrated_real_films_are_listed_but_shows_and_dubbed_kids_films_are_not()
             film(imdb_id="tt5", title="חדש מאוד"),  # matched, no IMDb rating yet
             film(imdb_id=None, chains=("Hot Cinema",), title="הצגה"),  # Hot-only: a show
             film(imdb_id=None, dubbed=True, title="מדובב"),  # dubbed only: skipped quietly
-        ]
+        ],
+        RUN,
     )
     assert sorted(f.title for f in week.could_not_rate) == sorted(["ישראלי", "חדש מאוד"])
 
@@ -173,5 +182,31 @@ def test_unrated_real_films_are_listed_but_shows_and_dubbed_kids_films_are_not()
 def test_only_at_names_the_branch_when_the_data_gives_one():
     one_branch = film(7.9, 42_000, meta=81, chains=("Rav-Chen",), branches=("רב חן דיזינגוף",))
     one_chain = film(7.9, 42_000, meta=81, chains=("Lev",), imdb_id="tt2")
-    week = decide([one_branch, one_chain])
+    week = decide([one_branch, one_chain], RUN)
     assert sorted(v.only_at for v in week.go) == ["Lev", "רב חן דיזינגוף"]
+
+
+# --- Re-releases ------------------------------------------------------------------------------
+
+
+def test_re_release_is_never_a_go_and_gets_its_own_list():
+    week = decide(
+        [
+            film(8.0, 1_000_000, meta=74, genres=["Science Fiction"], imdb_id="tt1", year=2021),
+            film(7.9, 800_000, meta=84, genres=["Animation"], imdb_id="tt2", year=2001),
+            film(6.0, 50_000, meta=50, imdb_id="tt3", year=2026),
+        ],
+        RUN,
+    )
+    assert week.go == [] and week.wait == []
+    assert [v.film.imdb_id for v in week.back] == ["tt1", "tt2"]
+
+
+def test_last_years_film_is_still_new():
+    week = decide([film(7.9, 42_000, meta=81, year=2025)], RUN)
+    assert len(week.go) == 1 and week.back == []
+
+
+def test_dubbed_only_re_release_is_not_listed():
+    week = decide([film(7.9, 800_000, meta=84, dubbed=True, year=2001)], RUN)
+    assert week.back == [] and len(week.skip) == 1

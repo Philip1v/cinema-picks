@@ -60,11 +60,30 @@ def parse_omdb(data: dict) -> tuple[int | None, int | None]:
     return meta, rt
 
 
-def omdb_scores(session: requests.Session, imdb_id: str, key: str) -> tuple[int | None, int | None]:
-    r = session.get(OMDB_URL, params={"i": imdb_id, "apikey": key}, timeout=30)
+def omdb_get(session: requests.Session, imdb_id: str, key: str | None) -> dict:
+    params = {"i": imdb_id}
+    if key:
+        params["apikey"] = key
+    r = session.get(OMDB_URL, params=params, timeout=30)
     r.raise_for_status()
-    data = r.json()
+    return r.json()
+
+
+def omdb_works_without_key(session: requests.Session) -> bool:
+    """True when the network adds the key itself (a cloud environment's network secret that
+    puts apikey in the web address), so no OMDB_API_KEY variable is needed."""
+    try:
+        data = omdb_get(session, "tt0111161", None)
+    except (requests.RequestException, ValueError):
+        return False
+    return data.get("Response") == "True"
+
+
+def omdb_scores(session: requests.Session, imdb_id: str, key: str | None) -> tuple[int | None, int | None]:
+    data = omdb_get(session, imdb_id, key)
     if data.get("Response") == "False":
+        if "API key" in data.get("Error", ""):
+            raise ValueError(data["Error"])
         return None, None
     return parse_omdb(data)
 
@@ -84,7 +103,7 @@ def enrich(session: requests.Session, films: list[Film], omdb_key: str | None = 
             f.imdb_rating, f.imdb_votes = ratings[f.imdb_id]
 
     omdb_key = omdb_key if omdb_key is not None else os.environ.get("OMDB_API_KEY")
-    if not omdb_key:
+    if not omdb_key and not omdb_works_without_key(session):
         warnings.append("No OMDB_API_KEY: no critics scores, so no film can be a Go this run.")
         return warnings
     failed = 0
