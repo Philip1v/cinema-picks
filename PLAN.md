@@ -20,7 +20,7 @@ Claude Code builds the tool, one phase per session. Philip is not a developer; h
 
 - [x] Create a GitHub repo for the project.
 - [x] Sign up for a free TMDB key. The code uses the **API Read Access Token** (the long one, sent as `Authorization: Bearer`), not the short API Key.
-- [ ] Sign up for a free OMDb API key (needed in Phase 1).
+- [ ] Sign up for a free OMDb API key (needed to finish Phase 1).
 - [ ] In Phase 2, create a Telegram bot, a group with his wife, and add the bot. Claude Code walks him through it.
 - [ ] Add the keys as GitHub Actions secrets, under the names Claude Code gives.
 - [ ] In Phase 3, download his IMDb ratings export.
@@ -159,19 +159,38 @@ Phase 0 corrected these assumptions in the original plan:
 - The lists contain many non-films (live shows, lectures, opera, marathons, special screenings).
 - Almost every chain gives an English title, which makes matching easier than a Hebrew-only search.
 
-**Phase 1 · Working script on the laptop**
+**Phase 1 · Working script on the laptop** · **Built, 10 Dec 2026; critics scores wait for the OMDb key**
 
-- [ ] Python project, keys in a .env file that git ignores.
-- [ ] collect, match, enrich and decide as separate modules; print the verdict to the terminal.
-- [ ] One reader per chain: Planet and Rav-Chen (one shared reader), Cinema City, Lev, Hot Cinema. Each returns Hebrew title, English title where given, year, dub flags, and branch where the data gives it.
-- [ ] Merge dubbed entries with the original; mark a film shown only dubbed. Record which chains (and branches) show each film.
-- [ ] Filter out non-films before matching (live shows, lectures, opera, marathons, special screenings). Drop them silently.
-- [ ] Match on English title plus year first, Hebrew TMDB search as fallback. Do not assume a recent release year. Unmatched real films go to "Could not rate".
-- [ ] Per-chain floor for "Could not check" (see Risks).
+- [x] Python project, keys in a .env file that git ignores.
+- [x] collect, match, enrich and decide as separate modules; print the verdict to the terminal.
+- [x] One reader per chain: Planet and Rav-Chen (one shared reader), Cinema City, Lev, Hot Cinema. Each returns Hebrew title, English title where given, year, dub flags, and branch where the data gives it.
+- [x] Merge dubbed entries with the original; mark a film shown only dubbed. Record which chains (and branches) show each film.
+- [x] Filter out non-films before matching (live shows, lectures, opera, marathons, special screenings). Drop them silently.
+- [x] Match on English title plus year first, Hebrew TMDB search as fallback. Do not assume a recent release year. Unmatched real films go to "Could not rate".
+- [x] Per-chain floor for "Could not check" (see Risks).
 - Skipped for v1 (Philip's call): cache Cinema City records by movie ID and the sitemap's lastmod date, and fetch only pages whose date changed. Phase 0 found lastmod tracks record changes (111 of 113 agree, the other 2 err on the safe side), so this is safe, but it saves only about a third and adds complexity: 78 of 117 pages changed in one week.
-- [ ] Unit tests for decide() with fixed inputs, including a week where nothing is a Go.
+- [x] Unit tests for decide() with fixed inputs, including a week where nothing is a Go.
+- [ ] Run once with the OMDb key, so Go verdicts appear (blocked on Philip's key).
 
 Done when: one command prints this week's verdict.
+
+Result: `python -m cinema_picks` prints the verdict in about a minute. On 10 Dec it found 69 distinct films across the five chains (Planet 47, Cinema City 41, Lev 22, Hot 46, Rav-Chen 14), matched 65 to IMDb and rated 64. Without the OMDb key there are no critics scores, so the run correctly holds every promising film as Wait. 42 unit tests pass.
+
+Phase 1 found and settled these points:
+
+- **Branches.** Planet and Rav-Chen give a per-branch screening list, so "only at Rav-Chen Dizengoff" works. Cinema City, Lev and Hot give no branch in their lists; for them the message names the chain.
+- **"Showing this week" per chain.** Planet and Rav-Chen: a screening in the next seven days and an opening date on or before the run date. Cinema City: opening date on or before the run date and a next screening. Lev and Hot give no dates, so their "now" list is trusted.
+- **Presales.** Lev and Hot list presales under "now" (Avengers: Doomsday, a week before opening). When another chain dates the film to open within 14 days, the film is dropped as a presale. A chain that opens a film later than the others does not count as showing it.
+- **Hot's live shows.** Hot items with a Hebrew-only link are kept only if another chain lists the same film. A Hot-only item with no IMDb rating is dropped silently, not listed under "Could not rate"; these were kids' plays and shows the keyword filter missed.
+- **Matching.** Planet gives the production year, which keeps re-releases right (Dune 2021, Shrek 2001). Without a year, the TMDB release date is compared with the Israeli opening date; this fixed two wrong picks (The Beast, Where To). The Hebrew title search runs every time as a cross-check.
+- **Go is checked before Wait.** A film whose adjusted rating and critics both pass is a Go even under 10,000 votes (for example 8.5 on 8,000 votes adjusts to 7.7). This follows the shrink's intent; the vote count is already inside the adjusted rating.
+- **OMDb key.** OMDb takes its key in the web address, not in a header, so it cannot be a network secret like the TMDB token. It goes in an environment variable named `OMDB_API_KEY`: in .env on the laptop, in the cloud environment's variables, and as a GitHub Actions secret in Phase 2.
+- **Speed.** Cinema City's ~120 pages take about 10 seconds with three parallel requests, far less than the 2 minutes Phase 0 estimated.
+
+Open questions for Philip:
+
+- Re-releases of old films (Dune Part One and Two, Shrek) are in this week's list, and with critics scores Dune will be a Go. Keep them, or drop films older than a few years?
+- What name should the message use for his wife's tag? It now says "בת הזוג".
 
 **Phase 2 · Runs by itself**
 
