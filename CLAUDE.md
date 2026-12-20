@@ -1,6 +1,6 @@
 # Cinema Picks
 
-A weekly verdict on which movies in Israeli cinemas are worth going to, sent to Telegram.
+A weekly verdict on which movies in Israeli cinemas are worth going to, sent to Philip on WhatsApp.
 
 - PLAN.md is the source of truth. Read it before any work and follow its section "How this plan gets built".
 - Work one phase per session and stop at the phase's "Done when" line.

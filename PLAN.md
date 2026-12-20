@@ -21,7 +21,7 @@ Claude Code builds the tool, one phase per session. Philip is not a developer; h
 - [x] Create a GitHub repo for the project.
 - [x] Sign up for a free TMDB key. The code uses the **API Read Access Token** (the long one, sent as `Authorization: Bearer`), not the short API Key.
 - [x] Sign up for a free OMDb API key (needed to finish Phase 1).
-- [ ] In Phase 2, create a Telegram bot, a group with his wife, and add the bot. Claude Code walks him through it.
+- [ ] Before Phase 2, activate CallMeBot for WhatsApp on his phone and add WHATSAPP_PHONE and CALLMEBOT_API_KEY to the cinema-picks environment. Claude Code walks him through it if it isn't done yet.
 - [ ] Add the keys as GitHub Actions secrets, under the names Claude Code gives.
 - [ ] In Phase 3, download his IMDb ratings export.
 - [ ] Approve each phase before the next one starts.
@@ -41,7 +41,7 @@ The tool is working when:
 - It covers every major chain, not one: Planet, Rav-Chen, Cinema City, Lev and Hot Cinema (confirmed in Phase 0). Movieland is dropped: its site blocks plain HTTP requests.
 - Every "Go" rests on two independent signals: audiences (IMDb) and critics (Metacritic or Rotten Tomatoes).
 - A new release with too few votes is held as "Wait", not judged on its early, inflated score.
-- The message lands Thursday morning, when new releases open in Israel, in a chat both Philip and his wife read.
+- The message lands Thursday morning, when new releases open in Israel, on Philip's WhatsApp. It is for him only; he passes picks on to his wife.
 - It runs for free and needs no attention in a normal week.
 
 Out of scope for v1: showtimes, ticket booking and TV series.
@@ -124,16 +124,16 @@ Schedule: Thursday 06:00, Israel time
      2. Match    <- TMDB: English title + year, Hebrew search as fallback; returns IMDb ID and genres
      3. Enrich   <- IMDb datasets (rating, votes) + OMDb (Metascore, Rotten Tomatoes)
      4. Decide   <-> state.json in the repo (the Wait list from past weeks)
-     5. Notify   -> Telegram group (Philip and his wife) + heartbeat ping
+     5. Notify   -> WhatsApp to Philip only (CallMeBot) + heartbeat ping
 ```
 
 Each chain has its own small reader in step 1, so a broken or new chain changes nothing in step 4, where the Go, Wait or Skip rule lives.
 
 - **Runtime.** A GitHub Actions scheduled workflow. Standard runners are [free in public repositories](https://docs.github.com/en/actions/reference/usage-limits-billing-and-administration). Cron runs in UTC, so 04:00 UTC lands at 06:00 in Israeli winter and 07:00 in summer.
 - **Code.** Python 3, packaged as a Docker image, so it runs the same on a laptop and in CI.
-- **Secrets.** The TMDB key, OMDb key, Telegram bot token and chat ID live in GitHub Actions secrets, never in the repo.
+- **Secrets.** The TMDB token, OMDb key, CallMeBot key and Philip's phone number live in GitHub Actions secrets, never in the repo.
 - **State.** The workflow commits state.json back after each run. It holds the Wait list and gives a free weekly history.
-- **Notify.** A Telegram bot posts to a group with both of them. A failed run posts "Run failed" to Philip only.
+- **Notify.** One WhatsApp message to Philip through CallMeBot's free personal API (`https://api.callmebot.com/whatsapp.php?phone=...&text=...&apikey=...`; the key goes in the web address). The sending code is a small standalone module that Philip's later projects can reuse. If sending fails, the run fails visibly so he hears about it.
 - **Cost.** Zero.
 
 ## Build phases
@@ -188,13 +188,14 @@ Phase 1 found and settled these points:
 - **Go is checked before Wait** (Philip agreed). A film whose adjusted rating and critics both pass is a Go even under 10,000 votes (for example 8.5 on 8,000 votes adjusts to 7.7). This follows the shrink's intent; the vote count is already inside the adjusted rating.
 - **Re-releases** (Philip's call). A film first released two or more calendar years before the run date (Dune 2021, Dune: Part Two 2024, Shrek 2001) is never a Go or a Wait, so "Nothing worth it this week" refers to new films only. It goes on a separate "Back in cinemas" line with its year and IMDb rating, but only if it would pass the Go bar (adjusted IMDb and critics); otherwise it is skipped. A re-release shown only dubbed is skipped like any dubbed-only film (Shrek this week). Until Phase 2 adds state.json, the line repeats every week.
 - **OMDb key.** OMDb reads its key only from the web address (`apikey=`); a header or a form body is ignored (checked 10 Dec). The secure form Claude Code can open saves only header keys, so the key goes in an environment variable named `OMDB_API_KEY`: in .env on the laptop, in the cloud environment's variables, and as a GitHub Actions secret in Phase 2. If the environment's network secret ever adds `apikey` to the address itself, the code notices and works with no variable.
-- **Label for his wife.** Still the generic "לבת הזוג". It is one line in `cinema_picks/report.py` (`TAG_LABELS_HE`), to change when Philip gives a name.
+- **Label for his wife.** Decided 12 Dec: "לאשתך" (the message is for Philip only, and her name stays out of the public repo). Change it in `cinema_picks/report.py` (`TAG_LABELS_HE`) in Phase 2.
 - **Speed.** Cinema City's ~120 pages take about 10 seconds with three parallel requests, far less than the 2 minutes Phase 0 estimated.
 
 
 **Phase 2 · Runs by itself**
 
-- [ ] Telegram bot, and a group with Philip and his wife.
+- [ ] WhatsApp sending through CallMeBot, as a small standalone module reusable by later projects. A failed send fails the run. No Telegram, no group (decided 12 Dec).
+- [ ] Change the wife's label to "לאשתך".
 - [ ] Dockerfile; GitHub Actions workflow with the Thursday schedule plus a manual run button; keys as secrets.
 - [ ] state.json committed back after each run, so Wait movies carry over.
 - [ ] A Go film already shown in full in an earlier week gets one short "still showing" line instead of a full entry.
@@ -206,7 +207,7 @@ Done when: two Thursdays in a row arrive with no hands on it.
 
 - [ ] Export Philip's own IMDb ratings (IMDb offers a ratings export).
 - [ ] Replay the rule over last year's releases he has rated. Check that Go matches what he rated well, then tune the prior, the vote threshold and the score cut-offs.
-- [ ] After each outing, both rate the movie with a thumbs up or down in the Telegram group. Log it and revisit the cut-offs every few months.
+- [ ] After each outing, Philip logs a thumbs up or down for the movie (how is decided in Phase 3; CallMeBot can't receive replies). Revisit the cut-offs every few months.
 
 Done when: the rule agrees with his own past ratings on most films.
 
